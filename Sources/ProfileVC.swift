@@ -1,6 +1,8 @@
 import UIKit
 
-final class ProfileVC: UITableViewController {
+final class ProfileVC: UITableViewController, UIDocumentPickerDelegate {
+    private var importLbs = false
+
     init() { super.init(style: .grouped) }
     required init?(coder aDecoder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
@@ -18,7 +20,7 @@ final class ProfileVC: UITableViewController {
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
         ["Stats", "Settings", "Data"][section]
     }
-    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { [3, 2, 1][section] }
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { [3, 2, 2][section] }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         let db = Store.shared.db
@@ -47,8 +49,11 @@ final class ProfileVC: UITableViewController {
             c.textLabel?.text = "Default Rest Timer"
             c.detailTextLabel?.text = db.defaultRest == 0 ? "Off" : Fmt.clock(db.defaultRest)
             c.accessoryType = .disclosureIndicator
-        default:
+        case (2, 0):
             c.textLabel?.text = "Export Workouts (CSV)"
+            c.textLabel?.textColor = Theme.accent
+        default:
+            c.textLabel?.text = "Import Workouts (CSV)"
             c.textLabel?.textColor = Theme.accent
         }
         return c
@@ -67,7 +72,45 @@ final class ProfileVC: UITableViewController {
             }
             sheet("Default Rest Timer", acts, source: tableView.cellForRow(at: indexPath))
         } else if indexPath.section == 2 {
-            export(from: tableView.cellForRow(at: indexPath))
+            if indexPath.row == 0 { export(from: tableView.cellForRow(at: indexPath)) } else { startImport(from: tableView.cellForRow(at: indexPath)) }
+        }
+    }
+
+    private func startImport(from source: UIView?) {
+        sheet("Are the weights in this file in kg or lb?", [
+            ("Kilograms (kg)", .default, { [weak self] in self?.pickFile(lbs: false) }),
+            ("Pounds (lb)", .default, { [weak self] in self?.pickFile(lbs: true) })
+        ], source: source)
+    }
+
+    private func pickFile(lbs: Bool) {
+        importLbs = lbs
+        let p = UIDocumentPickerViewController(documentTypes: ["public.comma-separated-values-text", "public.text", "public.data"], in: .import)
+        p.delegate = self
+        DispatchQueue.main.async { self.present(p, animated: true) }
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        guard let url = urls.first else { return }
+        var text: String?
+        if let t = try? String(contentsOf: url, encoding: .utf8) { text = t }
+        else if let t = try? String(contentsOf: url, encoding: .isoLatin1) { text = t }
+        let lbs = importLbs
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            guard let text = text else { self.alert("Couldn't Read File"); return }
+            do {
+                let r = try Importer.run(text: text, lbs: lbs)
+                var msg = "Imported \(r.workouts) workouts (\(r.sets) sets)."
+                if r.duplicates > 0 { msg += "\n\(r.duplicates) already in the app were skipped." }
+                if r.newExercises > 0 { msg += "\n\(r.newExercises) new exercises were added." }
+                if r.skippedRows > 0 { msg += "\n\(r.skippedRows) rows had no weight or reps and were skipped." }
+                self.alert("Import Complete", msg)
+                self.tableView.reloadData()
+            } catch ImportError.noColumns {
+                self.alert("Unrecognized File", "Expected columns: Date, Workout Name, Exercise Name, Set Order, Weight, Reps.")
+            } catch {
+                self.alert("Import Failed", "The file is empty or isn't a workout CSV.")
+            }
         }
     }
 

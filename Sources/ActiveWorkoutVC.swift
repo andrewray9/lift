@@ -116,7 +116,7 @@ final class ActiveWorkoutVC: UITableViewController {
         head.addSubview(nameLabel)
         tableView.tableHeaderView = head
 
-        let foot = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 130))
+        let foot = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 180))
         let add = UIButton(type: .system)
         add.frame = CGRect(x: 16, y: 16, width: 288, height: 44)
         add.autoresizingMask = .flexibleWidth

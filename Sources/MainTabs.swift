@@ -11,6 +11,8 @@ final class MainTabs: UITabBarController {
             vc.title = t
             let n = UINavigationController(rootViewController: vc)
             n.tabBarItem = UITabBarItem(title: t, image: Icon.make(t), tag: 0)
+            n.tabBarItem.imageInsets = UIEdgeInsets(top: -4, left: 0, bottom: 4, right: 0)
+            n.tabBarItem.titlePositionAdjustment = UIOffset(horizontal: 0, vertical: -4)
             navs.append(n)
         }
         viewControllers = navs

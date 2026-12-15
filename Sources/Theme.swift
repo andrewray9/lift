@@ -30,7 +30,7 @@ enum Theme {
     static func style(_ tv: UITableView) {
         tv.backgroundColor = bg
         tv.separatorColor = UIColor(white: 0.2, alpha: 1)
-        tv.tableFooterView = UIView()
+        tv.tableFooterView = UIView(frame: CGRect(x: 0, y: 0, width: 1, height: 12))
     }
 
     static func style(_ c: UITableViewCell) {
