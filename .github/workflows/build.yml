@@ -18,8 +18,37 @@ jobs:
         run: |
           rm -rf pkg && mkdir -p pkg/Applications pkg/DEBIAN
           cp -R build/Build/Products/Release-iphoneos/Lift.app pkg/Applications/
-          ldid -S pkg/Applications/Lift.app/Lift
-          printf "Package: com.local.lift\nName: Lift\nVersion: 1.0.0\nArchitecture: iphoneos-arm\nDescription: Local workout tracker\nDepends: firmware (>= 12.0)\nSection: Utilities\nMaintainer: You\nAuthor: You\n" > pkg/DEBIAN/control
+          APP=pkg/Applications/Lift.app
+          ICONS=Sources/Assets.xcassets/AppIcon.appiconset
+
+          echo "== icon files built into the app =="
+          ls $APP | grep -i -E "icon|Assets.car" || echo "(none)"
+
+          # Fallback: make sure loose icon files + Info.plist entries exist
+          cp "$ICONS/icon-iphone-60@2x.png" "$APP/AppIcon60x60@2x.png"
+          cp "$ICONS/icon-iphone-60@3x.png" "$APP/AppIcon60x60@3x.png"
+          cp "$ICONS/icon-ipad-76@1x.png"   "$APP/AppIcon76x76~ipad.png"
+          cp "$ICONS/icon-ipad-76@2x.png"   "$APP/AppIcon76x76@2x~ipad.png"
+          PB=/usr/libexec/PlistBuddy
+          if ! $PB -c "Print :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles" "$APP/Info.plist" >/dev/null 2>&1; then
+            echo "Info.plist had no icon entries; adding them"
+            $PB -c "Add :CFBundleIcons dict" "$APP/Info.plist" || true
+            $PB -c "Add :CFBundleIcons:CFBundlePrimaryIcon dict" "$APP/Info.plist" || true
+            $PB -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles array" "$APP/Info.plist" || true
+            $PB -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconFiles:0 string AppIcon60x60" "$APP/Info.plist" || true
+            $PB -c "Add :CFBundleIcons:CFBundlePrimaryIcon:CFBundleIconName string AppIcon" "$APP/Info.plist" || true
+            $PB -c "Add :CFBundleIcons~ipad dict" "$APP/Info.plist" || true
+            $PB -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon dict" "$APP/Info.plist" || true
+            $PB -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles array" "$APP/Info.plist" || true
+            $PB -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles:0 string AppIcon60x60" "$APP/Info.plist" || true
+            $PB -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconFiles:1 string AppIcon76x76" "$APP/Info.plist" || true
+            $PB -c "Add :CFBundleIcons~ipad:CFBundlePrimaryIcon:CFBundleIconName string AppIcon" "$APP/Info.plist" || true
+          fi
+          echo "== Info.plist icon keys =="
+          plutil -p "$APP/Info.plist" | grep -i -A6 "icon" || true
+
+          ldid -S $APP/Lift
+          printf "Package: com.local.lift\nName: Lift\nVersion: 1.0.1\nArchitecture: iphoneos-arm\nDescription: Local workout tracker\nDepends: firmware (>= 12.0)\nSection: Utilities\nMaintainer: You\nAuthor: You\n" > pkg/DEBIAN/control
           printf '#!/bin/sh\nuicache >/dev/null 2>&1 || true\nexit 0\n' > pkg/DEBIAN/postinst
           chmod 755 pkg/DEBIAN/postinst
           dpkg-deb --root-owner-group -Zgzip -b pkg Lift.deb
